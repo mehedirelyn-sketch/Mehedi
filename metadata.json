@@ -1,0 +1,6 @@
+{
+  "name": "Chiitra — Digital Wedding & Event Invitations",
+  "description": "Interactive digital wedding, Holud, and celebration invitations crafted in Dhaka by Chiitra (চিত্রা). Customize, preview, and publish personal client links with live RSVP tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

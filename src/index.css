@@ -1,0 +1,130 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Playfair Display', 'Hind Siliguri', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', 'Hind Siliguri', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #FAF9F6;
+    color: #1A1514;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-tabular {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* 3D Perspective & Hinge Helpers for Invitation Cards */
+.perspective-stage {
+  perspective: 1400px;
+  transform-style: preserve-3d;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+}
+
+.phone-3d-shadow {
+  box-shadow:
+    0 24px 48px -12px rgba(18, 12, 10, 0.42),
+    0 8px 18px -6px rgba(18, 12, 10, 0.28),
+    inset 0 1px 1px rgba(255, 255, 255, 0.22);
+}
+
+/* Shimmering Golden Light Sweep for Wax Seals & Foil Accents */
+@keyframes chiitra-shimmer-sweep {
+  0% {
+    transform: translateX(-130%) skewX(-22deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  80% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateX(220%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+.animate-foil-sweep {
+  animation: chiitra-shimmer-sweep 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-foil-idle {
+  animation: chiitra-shimmer-sweep 4.8s ease-in-out infinite;
+}
+
+@keyframes chiitra-pulse-glow {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.16);
+    opacity: 0.92;
+  }
+}
+
+.animate-seal-glow {
+  animation: chiitra-pulse-glow 2.8s ease-in-out infinite;
+}
+
+/* Smooth continuous slow card carousel scroll */
+@keyframes chiitra-deck-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.chiitra-deck-track {
+  display: flex;
+  width: max-content;
+  animation: chiitra-deck-marquee 68s linear infinite;
+  will-change: transform;
+}
+
+.chiitra-deck-viewport:hover .chiitra-deck-track,
+.chiitra-deck-viewport:focus-within .chiitra-deck-track,
+.chiitra-deck-track[data-paused="true"] {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-foil-sweep,
+  .animate-foil-idle,
+  .animate-seal-glow,
+  .chiitra-deck-track {
+    animation: none !important;
+  }
+}
+
+/* Smooth invitation scrollbar inside phone preview */
+.invite-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.invite-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.invite-scroll::-webkit-scrollbar-thumb {
+  background: rgba(120, 100, 90, 0.25);
+  border-radius: 9999px;
+}
