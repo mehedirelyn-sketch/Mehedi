@@ -1,11 +1,78 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { createStarterInvitationFromTemplate } from './data/designs';
+import { DESIGN_TEMPLATES, createStarterInvitationFromTemplate } from './data/designs';
 import { DesignDetailView } from './components/DesignDetailView';
 import { InvitationPlayer } from './components/InvitationPlayer';
 import { Storefront } from './components/Storefront';
 import { StudioView } from './components/StudioView';
 import type { DesignTemplate, InvitationRecord, OpeningStyle } from './types/invitation';
+
+const STATIC_DB_KEY = 'chiitra_static_invitations_v1';
+
+function createStaticSeedInvitations(): InvitationRecord[] {
+  const shahi = DESIGN_TEMPLATES.find((d) => d.id === 'shahi-darbar') || DESIGN_TEMPLATES[0];
+  const resham = DESIGN_TEMPLATES.find((d) => d.id === 'resham-khaam') || DESIGN_TEMPLATES[0];
+  const coffret = DESIGN_TEMPLATES.find((d) => d.id === 'coffret-keepsake') || DESIGN_TEMPLATES[0];
+  return [
+    createStarterInvitationFromTemplate(shahi, {
+      id: 'inv_ishani_souvik',
+      slug: 'ishani-weds-souvik',
+      clientName: 'Ishani Chowdhury & Souvik Rahman',
+      clientPhone: '+880 1711-234567',
+      orderStatus: 'paid-live',
+      paymentMethod: 'bKash',
+      views: 142,
+    }),
+    createStarterInvitationFromTemplate(resham, {
+      id: 'inv_nadia_tariq',
+      slug: 'nadia-and-tariq',
+      clientName: 'Nadia Islam & Tariq Mahmud',
+      clientPhone: '+880 1819-554433',
+      orderStatus: 'paid-live',
+      paymentMethod: 'Nagad',
+      partnerOneName: 'Nadia Islam',
+      partnerTwoName: 'Tariq Mahmud',
+      hashtag: '#NadiaTariq2026',
+      views: 64,
+    }),
+    createStarterInvitationFromTemplate(coffret, {
+      id: 'inv_zara_21',
+      slug: 'zara-turns-21',
+      clientName: 'Zara Rahman',
+      clientPhone: '+880 1601-641561',
+      orderStatus: 'unpaid',
+      paymentMethod: 'bKash',
+      views: 18,
+    }),
+  ];
+}
+
+function readStaticInvitations(): InvitationRecord[] {
+  try {
+    const raw = window.localStorage.getItem(STATIC_DB_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch {
+    // Ignore storage read error
+  }
+  const seed = createStaticSeedInvitations();
+  try {
+    window.localStorage.setItem(STATIC_DB_KEY, JSON.stringify(seed));
+  } catch {
+    // Ignore storage write error
+  }
+  return seed;
+}
+
+function writeStaticInvitations(items: InvitationRecord[]) {
+  try {
+    window.localStorage.setItem(STATIC_DB_KEY, JSON.stringify(items));
+  } catch {
+    // Ignore storage write error
+  }
+}
 
 type RouteState =
   | { view: 'storefront' }
@@ -52,6 +119,7 @@ export default function App() {
   const [liveInvite, setLiveInvite] = useState<InvitationRecord | null>(null);
   const [liveError, setLiveError] = useState('');
   const [loadingInvite, setLoadingInvite] = useState(false);
+  const [usingStaticStore, setUsingStaticStore] = useState(false);
 
   const navigate = useCallback((url: string) => {
     window.history.pushState({}, '', url);
@@ -68,14 +136,22 @@ export default function App() {
   const fetchAllInvitations = useCallback(async () => {
     try {
       const res = await fetch('/api/invitations');
-      if (!res.ok) return;
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !contentType.includes('application/json')) {
+        throw new Error('Static host mode');
+      }
       const data = await res.json();
       if (Array.isArray(data.invitations)) {
+        setUsingStaticStore(false);
         setInvitations(data.invitations);
         setActiveStudioId((prev) => prev || data.invitations[0]?.id || null);
+        return;
       }
     } catch {
-      // Ignore transient network errors
+      const localItems = readStaticInvitations();
+      setUsingStaticStore(true);
+      setInvitations(localItems);
+      setActiveStudioId((prev) => prev || localItems[0]?.id || null);
     }
   }, []);
 
@@ -94,6 +170,10 @@ export default function App() {
 
     fetch(`/api/invitations/${encodeURIComponent(route.slug)}?${qs.toString()}`)
       .then(async (res) => {
+        const contentType = res.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) {
+          throw new Error('STATIC_FALLBACK');
+        }
         if (!res.ok) {
           throw new Error('This invitation link could not be found.');
         }
@@ -105,9 +185,19 @@ export default function App() {
         }
       })
       .catch((err) => {
-        if (!cancelled) {
-          setLiveError(err instanceof Error ? err.message : 'Unable to load invitation.');
+        if (cancelled) return;
+        const msg = err instanceof Error ? err.message : '';
+        if (msg === 'STATIC_FALLBACK' || usingStaticStore || msg.includes('Failed to fetch')) {
+          const localItems = readStaticInvitations();
+          const match = localItems.find(
+            (i) => i.slug === route.slug || i.id === route.slug
+          );
+          if (match) {
+            setLiveInvite(match);
+            return;
+          }
         }
+        setLiveError(msg && msg !== 'STATIC_FALLBACK' ? msg : 'This invitation link could not be found.');
       })
       .finally(() => {
         if (!cancelled) setLoadingInvite(false);
@@ -116,67 +206,140 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [route]);
+  }, [route, usingStaticStore]);
 
   const handleCreateInvitation = async (record: InvitationRecord) => {
-    const res = await fetch('/api/invitations', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(record),
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data.error || 'Could not create invitation');
+    if (!usingStaticStore) {
+      try {
+        const res = await fetch('/api/invitations', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(record),
+        });
+        const contentType = res.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.error || 'Could not create invitation');
+          }
+          const data = await res.json();
+          const created = data.invitation as InvitationRecord;
+          setInvitations((prev) => [created, ...prev]);
+          return created;
+        }
+      } catch (err) {
+        if (err instanceof Error && err.message && !err.message.includes('Failed to fetch')) {
+          throw err;
+        }
+      }
     }
-    const data = await res.json();
-    const created = data.invitation as InvitationRecord;
-    setInvitations((prev) => [created, ...prev]);
+
+    const now = new Date().toISOString();
+    const created: InvitationRecord = {
+      ...record,
+      id: record.id || `inv_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const next = [created, ...readStaticInvitations()];
+    writeStaticInvitations(next);
+    setInvitations(next);
+    setUsingStaticStore(true);
     return created;
   };
 
   const handleUpdateInvitation = async (id: string, updates: Partial<InvitationRecord>) => {
-    const res = await fetch(`/api/invitations/${encodeURIComponent(id)}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(updates),
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data.error || 'Could not update invitation');
+    if (!usingStaticStore) {
+      try {
+        const res = await fetch(`/api/invitations/${encodeURIComponent(id)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(updates),
+        });
+        const contentType = res.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.error || 'Could not update invitation');
+          }
+          const data = await res.json();
+          const updated = data.invitation as InvitationRecord;
+          setInvitations((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+          return updated;
+        }
+      } catch (err) {
+        if (err instanceof Error && err.message && !err.message.includes('Failed to fetch')) {
+          throw err;
+        }
+      }
     }
-    const data = await res.json();
-    const updated = data.invitation as InvitationRecord;
-    setInvitations((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+
+    const list = readStaticInvitations();
+    const idx = list.findIndex((i) => i.id === id);
+    if (idx === -1) throw new Error('Invitation not found');
+    const updated: InvitationRecord = {
+      ...list[idx],
+      ...updates,
+      id: list[idx].id,
+      updatedAt: new Date().toISOString(),
+    };
+    list[idx] = updated;
+    writeStaticInvitations(list);
+    setInvitations([...list]);
     return updated;
   };
 
   const handleDeleteInvitation = async (id: string) => {
-    const res = await fetch(`/api/invitations/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    });
-    if (!res.ok) return;
-    setInvitations((prev) => {
-      const next = prev.filter((i) => i.id !== id);
-      if (activeStudioId === id) {
-        setActiveStudioId(next[0]?.id || null);
+    if (!usingStaticStore) {
+      const res = await fetch(`/api/invitations/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      }).catch(() => null);
+      if (res && res.ok) {
+        setInvitations((prev) => {
+          const next = prev.filter((i) => i.id !== id);
+          if (activeStudioId === id) {
+            setActiveStudioId(next[0]?.id || null);
+          }
+          return next;
+        });
+        return;
       }
-      return next;
-    });
+    }
+    const next = readStaticInvitations().filter((i) => i.id !== id);
+    writeStaticInvitations(next);
+    setInvitations(next);
+    if (activeStudioId === id) {
+      setActiveStudioId(next[0]?.id || null);
+    }
   };
 
   const handleToggleWish = async (invId: string, wishId: string, approved: boolean) => {
-    const res = await fetch(
-      `/api/invitations/${encodeURIComponent(invId)}/wishes/${encodeURIComponent(wishId)}`,
-      {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ approved }),
+    if (!usingStaticStore) {
+      const res = await fetch(
+        `/api/invitations/${encodeURIComponent(invId)}/wishes/${encodeURIComponent(wishId)}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ approved }),
+        }
+      ).catch(() => null);
+      if (res && res.ok) {
+        const data = await res.json();
+        const updated = data.invitation as InvitationRecord;
+        setInvitations((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+        return;
       }
+    }
+    const next = readStaticInvitations().map((inv) =>
+      inv.id === invId
+        ? {
+            ...inv,
+            wishes: inv.wishes.map((w) => (w.id === wishId ? { ...w, approved } : w)),
+          }
+        : inv
     );
-    if (!res.ok) return;
-    const data = await res.json();
-    const updated = data.invitation as InvitationRecord;
-    setInvitations((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+    writeStaticInvitations(next);
+    setInvitations(next);
   };
 
   const handleCustomizeTemplate = async (
@@ -246,7 +409,7 @@ export default function App() {
           mode="fullscreen"
           sideOverride={route.side}
           guestId={route.guestId}
-          liveApi
+          liveApi={!usingStaticStore}
           onRsvpSubmitted={(updated) => {
             setLiveInvite(updated);
             setInvitations((prev) =>

@@ -393,6 +393,18 @@ async function startServer() {
     res.send(rows.map((r) => r.join(',')).join('\n'));
   });
 
+  // Download full source archive (.zip)
+  app.get(['/chiitra-full-code.zip', '/api/download-source'], (_req, res) => {
+    const zipPath = path.join(DATA_DIR, 'chiitra-full-code.zip');
+    if (!fs.existsSync(zipPath)) {
+      res.status(404).json({ error: 'Source archive not prepared yet' });
+      return;
+    }
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', 'attachment; filename="chiitra-full-code.zip"');
+    res.sendFile(zipPath);
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },

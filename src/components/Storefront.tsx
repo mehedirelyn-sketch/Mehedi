@@ -6,6 +6,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Download,
   Eye,
   Globe,
   Layers,
@@ -1962,6 +1963,15 @@ export const Storefront: React.FC<StorefrontProps> = ({
                 <Layers className="w-3.5 h-3.5" />
                 <span>View Sample Card</span>
               </button>
+              <a
+                href="/chiitra-full-code.zip"
+                download="chiitra-full-code.zip"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border text-[#FAF5EC] hover:bg-white/10 whitespace-nowrap"
+                style={{ borderColor: `${mood.gold}44` }}
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download Code (.zip)</span>
+              </a>
             </div>
             <p className="text-[11px] text-[#B8A99D] pt-2">
               © 2026 Chiitra · চিত্রা. All rights reserved.
